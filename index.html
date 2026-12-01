@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QConcursos Caderno Inteligente de Erros</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#2563eb" />
+  <link rel="apple-touch-icon" href="./assets/icons/icon192.png" />
+  <link rel="stylesheet" href="./src/dashboard/dashboard.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div>
+        <div class="brand">
+          <div class="brand-icon">✓</div>
+          <div>
+            <strong>Caderno Inteligente</strong>
+            <span>v2.1.0 • Nuvem & PWA</span>
+          </div>
+        </div>
+
+        <nav class="nav">
+          <button type="button" class="nav-btn active" data-view="dashboard">Dashboard</button>
+          <button type="button" class="nav-btn" data-view="questions">Minhas Questões</button>
+          <button type="button" class="nav-btn" data-view="reviews">
+            Revisões Programadas <span class="nav-pill" id="nav-due-badge">0</span>
+          </button>
+          <button type="button" class="nav-btn" data-view="flashcards">Flashcards</button>
+          <button type="button" class="nav-btn" data-view="analytics">Estatísticas &amp; Mapa de Calor</button>
+          <button type="button" class="nav-btn" data-view="reports">Relatórios &amp; Backup</button>
+          <button type="button" class="nav-btn" data-view="cloud">Nuvem &amp; PWA (Celular)</button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <button type="button" class="btn-primary full" id="btn-new-question">+ Nova Questão Manual</button>
+        <div class="db-badge">IndexedDB v3: Conectado</div>
+        <div class="cloud-badge" id="sidebar-cloud-badge" title="Clique para abrir configurações de nuvem">Nuvem: Local apenas</div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <!-- VIEW 1: DASHBOARD -->
+      <section id="view-dashboard" class="view active">
+        <header class="page-header">
+          <div>
+            <h1>Dashboard de Desempenho &amp; Retenção</h1>
+            <p class="muted">Indicadores reais de retenção espaçada, reincidência de erro e calibração metacognitiva.</p>
+          </div>
+          <button type="button" class="btn-secondary" id="btn-refresh-all">Atualizar dados</button>
+        </header>
+
+        <div class="kpi-grid">
+          <div class="kpi-card"><span class="kpi-label">Total de Questões</span><strong class="kpi-value" id="kpi-total">0</strong></div>
+          <div class="kpi-card danger"><span class="kpi-label">Total de Erros</span><strong class="kpi-value" id="kpi-errors">0</strong></div>
+          <div class="kpi-card danger"><span class="kpi-label">Erros Recorrentes</span><strong class="kpi-value" id="kpi-recurrent">0</strong></div>
+          <div class="kpi-card warn"><span class="kpi-label">Acertos com Dúvida</span><strong class="kpi-value" id="kpi-doubts">0</strong></div>
+          <div class="kpi-card info"><span class="kpi-label">Revisões para Hoje/Atraso</span><strong class="kpi-value" id="kpi-due">0</strong></div>
+          <div class="kpi-card success"><span class="kpi-label">Retenção Real (Revisões)</span><strong class="kpi-value" id="kpi-retention-rate">—</strong></div>
+          <div class="kpi-card success"><span class="kpi-label">Aproveitamento Revisões</span><strong class="kpi-value" id="kpi-review-rate">—</strong></div>
+        </div>
+
+        <div class="dashboard-grid">
+          <div class="panel">
+            <h2>Retenção ao Longo do Tempo (por Intervalo SRS)</h2>
+            <div id="dashboard-retention-curve" class="bar-list"></div>
+          </div>
+          <div class="panel">
+            <h2>Questões com Erros Recorrentes (Prioridade)</h2>
+            <ul id="dashboard-recurrent-list" class="log-list"></ul>
+          </div>
+        </div>
+
+        <div class="dashboard-grid">
+          <div class="panel"><h2>Disciplinas com mais erros</h2><div id="top-disciplines" class="bar-list"></div></div>
+          <div class="panel"><h2>Assuntos com maior incidência de erros</h2><div id="top-subjects" class="bar-list"></div></div>
+        </div>
+
+        <div class="dashboard-grid">
+          <div class="panel"><h2>Distribuição por Diagnóstico de Erro (Cognitivo &amp; Jurídico)</h2><div id="error-types-breakdown" class="bar-list"></div></div>
+          <div class="panel"><h2>Histórico de Atividades</h2><ul id="activity-log-list" class="log-list"></ul></div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: MINHAS QUESTÕES -->
+      <section id="view-questions" class="view">
+        <header class="page-header">
+          <div>
+            <h1>Caderno de Questões</h1>
+            <p class="muted" id="questions-counter">0 questões exibidas</p>
+          </div>
+          <button type="button" class="btn-primary" id="btn-new-question-top">+ Cadastrar Questão</button>
+        </header>
+
+        <div class="filters-panel">
+          <div class="search-row">
+            <input type="text" id="filter-search" placeholder="Pesquisar no enunciado, ID, assunto, justificativa ou anotações..." />
+            <select id="filter-sort">
+              <option value="newest">Mais recentes primeiro</option>
+              <option value="oldest">Mais antigas primeiro</option>
+              <option value="review_asc">Próxima revisão mais próxima</option>
+            </select>
+            <button type="button" class="btn-secondary" id="btn-clear-filters">Limpar filtros</button>
+          </div>
+          <div class="filters-grid">
+            <select id="filter-discipline"><option value="">Todas as disciplinas</option></select>
+            <select id="filter-subject"><option value="">Todos os assuntos</option></select>
+            <select id="filter-board"><option value="">Todas as bancas</option></select>
+            <select id="filter-exam"><option value="">Todos os órgãos/concursos</option></select>
+            <select id="filter-error-type">
+              <option value="">Todos os tipos de erro</option>
+              <option value="falta_conhecimento">Falta de conhecimento</option>
+              <option value="confusao_conceitual">Confusão conceitual</option>
+              <option value="erro_interpretacao">Erro de interpretação</option>
+              <option value="desatencao">Desatenção</option>
+              <option value="chute_inseguranca">Chute ou insegurança</option>
+            </select>
+            <select id="filter-difficulty">
+              <option value="">Todas as dificuldades</option>
+              <option value="facil">Fácil</option>
+              <option value="media">Média</option>
+              <option value="dificil">Difícil</option>
+            </select>
+            <select id="filter-period">
+              <option value="">Qualquer período</option>
+              <option value="7">Últimos 7 dias</option>
+              <option value="30">Últimos 30 dias</option>
+              <option value="90">Últimos 90 dias</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="bulk-bar">
+          <label class="bulk-select-all">
+            <input type="checkbox" id="select-all-visible" />
+            <span id="bulk-count">0 selecionada(s)</span>
+          </label>
+          <div class="bulk-actions">
+            <label class="checkbox-inline" style="margin-right:8px;"><input type="checkbox" id="filter-show-archived" /><span>Mostrar arquivadas</span></label><button type="button" class="btn-danger" id="btn-bulk-delete">Arquivar selecionadas</button>
+          </div>
+        </div>
+
+        <div id="questions-list" class="questions-list"></div>
+      </section>
+
+      <!-- VIEW 3: REVISÕES PROGRAMADAS & SESSÕES INTELIGENTES (FASE 4) -->
+      <section id="view-reviews" class="view">
+        <header class="page-header">
+          <div>
+            <h1>Revisões Adaptativas (D+1 • D+3 • D+7 • D+14 • D+30 • D+60 • D+90)</h1>
+            <p class="muted">Algoritmo adaptativo com priorização por atraso, reincidência de erro, falsa convicção e retenção.</p>
+          </div>
+        </header>
+
+        <!-- PLANEJADOR DE SESSÃO INTELIGENTE -->
+        <div class="session-planner-box">
+          <div class="session-planner-head">
+            <h2>Sessão Inteligente de Estudo</h2>
+            <span class="muted" id="session-candidates-info">0 questão(ões) elegível(is)</span>
+          </div>
+
+          <div class="session-controls-grid">
+            <div class="field">
+              <label for="sess-mode">Modalidade da sessão</label>
+              <select id="sess-mode">
+                <option value="rapida">Revisão Rápida (Foco em urgências)</option>
+                <option value="aprofundada">Revisão Aprofundada (Recorrentes e Reconstrução)</option>
+                <option value="intercalada">Prática Intercalada (Conceitos Semelhantes)</option>
+                <option value="disciplina">Por Disciplina</option>
+                <option value="assunto">Por Assunto</option>
+                <option value="recorrentes">Erros Recorrentes &amp; Alta Confiança</option>
+                <option value="mista">Revisão Mista (Atrasadas + Próximas + Relacionadas)</option>
+              </select>
+            </div>
+
+            <div class="field" id="sess-interleaving-wrap" style="display:none;">
+              <label for="sess-interleaving-group">Grupo de conceitos semelhantes</label>
+              <select id="sess-interleaving-group"><option value="">Selecione um grupo intercalado</option></select>
+            </div>
+
+            <div class="field" id="sess-discipline-wrap" style="display:none;">
+              <label for="sess-discipline">Disciplina</label>
+              <select id="sess-discipline"><option value="">Selecione a disciplina</option></select>
+            </div>
+
+            <div class="field" id="sess-subject-wrap" style="display:none;">
+              <label for="sess-subject">Assunto</label>
+              <select id="sess-subject"><option value="">Selecione o assunto</option></select>
+            </div>
+
+            <div class="field">
+              <label for="sess-limit">Limite de questões</label>
+              <select id="sess-limit">
+                <option value="5">5 questões</option>
+                <option value="10" selected>10 questões</option>
+                <option value="15">15 questões</option>
+                <option value="20">20 questões</option>
+                <option value="30">30 questões</option>
+              </select>
+            </div>
+
+            <div>
+              <button type="button" class="btn-primary full" id="btn-start-smart-session">Iniciar Sessão Inteligente</button>
+            </div>
+          </div>
+
+          <div class="srs-config-bar">
+            <label for="cfg-intervals"><strong>Intervalos SRS (dias):</strong></label>
+            <input type="text" id="cfg-intervals" value="1, 3, 7, 14, 30, 60, 90" title="7 intervalos em dias separados por vírgula" />
+            <label for="cfg-consolidation"><strong>Consolidar após D+30 com:</strong></label>
+            <select id="cfg-consolidation" style="width:auto;">
+              <option value="2">2 acertos seguidos</option>
+              <option value="3" selected>3 acertos seguidos</option>
+              <option value="4">4 acertos seguidos</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- PAINEL DE CONFIGURAÇÃO: PRÁTICA INTERCALADA (FASE 5) -->
+        <div class="interleaving-panel">
+          <div class="interleaving-head">
+            <div>
+              <h2>Grupos de Prática Intercalada (Discriminação de Institutos)</h2>
+              <p class="muted">Misture pedagogicamente questões de conceitos semelhantes para treinar a distinção em prova.</p>
+            </div>
+            <button type="button" class="btn-secondary" id="btn-new-ig-group">+ Novo Grupo de Conceitos</button>
+          </div>
+
+          <div class="template-chips">
+            <span class="muted" style="font-size:11px;font-weight:600;">Modelos jurídicos rápidos (1 clique):</span>
+            <div id="ig-templates-bar" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+          </div>
+
+          <div id="ig-groups-list" class="ig-grid"></div>
+        </div>
+
+        <div class="tabs-bar">
+          <button type="button" class="tab-btn active" data-revtab="due">Fila priorizada para hoje (<span id="count-rev-due">0</span>)</button>
+          <button type="button" class="tab-btn" data-revtab="upcoming">Próximas agendadas (<span id="count-rev-upcoming">0</span>)</button>
+          <button type="button" class="tab-btn" data-revtab="history">Histórico de revisões (<span id="count-rev-history">0</span>)</button>
+          <button type="button" class="tab-btn" data-revtab="sessions">Sessões concluídas (<span id="count-rev-sessions">0</span>)</button>
+        </div>
+
+        <div id="reviews-due-list" class="questions-list"></div>
+        <div id="reviews-upcoming-list" class="questions-list" style="display:none;"></div>
+        <div id="reviews-history-list" class="questions-list" style="display:none;"></div>
+        <div id="reviews-sessions-list" class="questions-list" style="display:none;"></div>
+      </section>
+
+      <!-- VIEW 4: FLASHCARDS INTELIGENTES (FASE 5) -->
+      <section id="view-flashcards" class="view">
+        <header class="page-header">
+          <div>
+            <h1>Flashcards Inteligentes &amp; Recuperação Ativa</h1>
+            <p class="muted" id="fc-counter">0 flashcards cadastrados</p>
+          </div>
+          <div class="header-actions">
+            <button type="button" class="btn-secondary" id="btn-start-fc-study">Iniciar Sessão de Flashcards</button>
+            <button type="button" class="btn-primary" id="btn-new-flashcard">+ Novo Flashcard</button>
+          </div>
+        </header>
+
+        <div class="fc-toolbar">
+          <input type="text" id="fc-filter-search" placeholder="Pesquisar na frente, verso ou assunto..." />
+          <select id="fc-filter-type">
+            <option value="">Todos os tipos de cartão</option>
+            <option value="frente_verso">Frente e Verso</option>
+            <option value="pergunta_aberta">Pergunta Aberta</option>
+            <option value="contraste">Pergunta de Contraste</option>
+            <option value="fundamento_legal">Fundamento Legal</option>
+            <option value="regra_bolso">Regra de Bolso</option>
+          </select>
+          <select id="fc-filter-scope">
+            <option value="all">Todos os flashcards</option>
+            <option value="due">Pendentes para revisão hoje</option>
+            <option value="from_errors">Originados de erros</option>
+          </select>
+        </div>
+
+        <div id="fc-study-area" class="fc-study-area" style="display:none;">
+          <div class="fc-card-box">
+            <div class="fc-meta" id="fc-study-meta"></div>
+            <div class="fc-face-label" id="fc-face-label">FRENTE • RECUPERAÇÃO ATIVA</div>
+            <div class="fc-content" id="fc-study-content"></div>
+
+            <!-- Etapa 1 & 2 antes de virar o cartão -->
+            <div id="fc-pre-flip-box" class="fc-attempt-box">
+              <div class="field">
+                <label for="fc-study-attempt">Sua tentativa de resposta (evocação ativa antes de virar o cartão)</label>
+                <textarea id="fc-study-attempt" rows="2" placeholder="Escreva sua resposta ou os pontos-chave que você lembrou..."></textarea>
+              </div>
+              <div>
+                <span style="font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:6px;">Confiança antes de ver o verso:</span>
+                <div class="conf-btn-group" id="fc-confidence-group">
+                  <button type="button" class="conf-btn" data-fcconf="baixa">Baixa</button>
+                  <button type="button" class="conf-btn" data-fcconf="media">Média</button>
+                  <button type="button" class="conf-btn" data-fcconf="alta">Alta</button>
+                </div>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="ar-warning" id="fc-study-msg"></span>
+                <div style="display:flex;gap:8px;">
+                  <button type="button" class="btn-primary" id="btn-fc-flip">Registrar Tentativa &amp; Mostrar Verso</button>
+                  <button type="button" class="btn-secondary" id="btn-fc-exit">Sair</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Etapa 3 após virar o cartão -->
+            <div id="fc-post-flip-box" style="display:none;flex-direction:column;gap:12px;">
+              <div id="fc-attempt-compare" class="fc-compare"></div>
+              <div class="field" style="text-align:left;">
+                <label for="fc-study-difficulty">Dificuldade percebida</label>
+                <select id="fc-study-difficulty">
+                  <option value="facil">Fácil</option>
+                  <option value="media" selected>Média</option>
+                  <option value="dificil">Difícil</option>
+                </select>
+              </div>
+              <div id="fc-rating-btns" class="srs-4-grid">
+                <button type="button" class="btn-srs-again" data-fcrating="novamente">
+                  <span>Novamente</span>
+                  <span class="srs-btn-sub" id="fc-prev-novamente">D+1</span>
+                </button>
+                <button type="button" class="btn-srs-hard" data-fcrating="dificil">
+                  <span>Difícil</span>
+                  <span class="srs-btn-sub" id="fc-prev-dificil">Revisar em breve</span>
+                </button>
+                <button type="button" class="btn-srs-good" data-fcrating="bom">
+                  <span>Bom</span>
+                  <span class="srs-btn-sub" id="fc-prev-bom">Avançar</span>
+                </button>
+                <button type="button" class="btn-srs-easy" data-fcrating="facil">
+                  <span>Fácil</span>
+                  <span class="srs-btn-sub" id="fc-prev-facil">Domínio</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="flashcards-list" class="fc-grid"></div>
+      </section>
+
+      <!-- VIEW 5: ESTATÍSTICAS & MAPA DE CALOR -->
+      <section id="view-analytics" class="view">
+        <header class="page-header">
+          <div>
+            <h1>Estatísticas &amp; Mapa de Calor de Domínio</h1>
+            <p class="muted">Critério de domínio baseado no aproveitamento real e taxa de acerto nas revisões.</p>
+          </div>
+        </header>
+
+        <div class="panel" style="margin-bottom: 16px;">
+          <h2>Calibração da Confiança (Metacognição)</h2>
+          <p class="muted" style="margin-bottom: 12px;">
+            Compara sua confiança declarada antes do gabarito com o resultado real. <strong>Erros com alta confiança</strong> têm prioridade pedagógica máxima por indicarem compreensão equivocada persistente.
+          </p>
+          <div class="calib-matrix">
+            <div class="calib-cell hit-high">
+              <span class="calib-label">Acerto com Alta Confiança</span>
+              <strong class="calib-value" id="cal-hit-high">0</strong>
+              <span class="calib-sub" id="cal-hit-high-pct">0% dos acertos calibrados</span>
+            </div>
+            <div class="calib-cell hit-low">
+              <span class="calib-label">Acerto com Baixa Confiança</span>
+              <strong class="calib-value" id="cal-hit-low">0</strong>
+              <span class="calib-sub" id="cal-hit-low-pct">0% dos acertos (insegurança)</span>
+            </div>
+            <div class="calib-cell miss-high">
+              <span class="calib-label">Erro com Alta Confiança <span class="priority-badge">PRIORIDADE</span></span>
+              <strong class="calib-value" id="cal-miss-high">0</strong>
+              <span class="calib-sub">Falsa convicção / revisão urgente</span>
+            </div>
+            <div class="calib-cell miss-low">
+              <span class="calib-label">Erro com Baixa Confiança</span>
+              <strong class="calib-value" id="cal-miss-low">0</strong>
+              <span class="calib-sub">Lacuna consciente de conteúdo</span>
+            </div>
+          </div>
+          <div class="dashboard-grid" style="margin-bottom: 0;">
+            <div>
+              <h3 style="font-size:13px;margin-bottom:8px;color:#991b1b;">Assuntos com Excesso de Confiança (Erros c/ Alta Conf.)</h3>
+              <div id="cal-overconfident-list" class="bar-list"></div>
+            </div>
+            <div>
+              <h3 style="font-size:13px;margin-bottom:8px;color:#92400e;">Assuntos com Insegurança Excessiva (Acertos c/ Baixa Conf.)</h3>
+              <div id="cal-underconfident-list" class="bar-list"></div>
+            </div>
+          </div>
+          <div style="margin-top:14px;">
+            <h3 style="font-size:13px;margin-bottom:8px;color:#1e293b;">Evolução da Confiança (Últimas 4 semanas)</h3>
+            <div id="cal-weekly-evolution" class="bar-list"></div>
+          </div>
+        </div>
+
+        <!-- MAPA DE CALOR METODOLÓGICO (FASE 6) -->
+        <div class="panel" style="margin-bottom: 16px;">
+          <div class="page-header" style="margin-bottom: 12px;">
+            <div>
+              <h2>Mapa de Calor Metodológico por Assunto</h2>
+              <p class="muted">Separa <strong>Desempenho Recente</strong> de <strong>Retenção Espaçada</strong>. Assuntos com menos de 3 observações exibem <em>Dados insuficientes</em>.</p>
+            </div>
+            <div class="inline-setting">
+              <label for="heatmap-discipline-filter">Disciplina:</label>
+              <select id="heatmap-discipline-filter"><option value="">Todas as disciplinas</option></select>
+            </div>
+          </div>
+
+          <div class="legend-bar">
+            <span class="legend-item"><i class="dot red"></i> Crítico (&lt; 50% precisão ou falha na retenção)</span>
+            <span class="legend-item"><i class="dot yellow"></i> Em consolidação / Sem revisão espaçada</span>
+            <span class="legend-item"><i class="dot green"></i> Retenção comprovada (&ge; 80% recente e espaçada, sem erro c/ alta conf.)</span>
+            <span class="legend-item"><i class="dot gray"></i> Dados insuficientes (&lt; 3 observações)</span>
+          </div>
+
+          <div id="heatmap-grid" class="heatmap-grid"></div>
+        </div>
+
+        <!-- DIAGNÓSTICO JURÍDICO ESPECIALIZADO (FASE 6) -->
+        <div class="panel" style="margin-bottom: 16px;">
+          <h2>Diagnóstico Jurídico Especializado</h2>
+          <p class="muted" style="margin-bottom: 12px;">
+            Análise específica das falhas típicas de provas jurídicas (literalidade da lei seca, jurisprudência STF/STJ, regra vs. exceção e confusão entre institutos).
+          </p>
+          <div class="legal-diag-banner" id="legal-diag-summary-banner">
+            <span>Classificações jurídicas registradas: <strong id="legal-total-classifications">0</strong></span>
+            <span>Erros sem fundamento legal/jurisprudencial preenchido na ficha: <strong id="legal-missing-basis">0</strong></span>
+          </div>
+          <div class="dashboard-grid" style="margin-bottom: 0;">
+            <div>
+              <h3 style="font-size:13px;margin-bottom:8px;color:#5b21b6;">Incidência por Categoria Jurídica</h3>
+              <div id="legal-errors-breakdown" class="bar-list"></div>
+            </div>
+            <div>
+              <h3 style="font-size:13px;margin-bottom:8px;color:#1e3a8a;">Falha Jurídica Predominante por Disciplina</h3>
+              <div id="legal-by-discipline" class="bar-list"></div>
+            </div>
+          </div>
+          <div style="margin-top: 14px;">
+            <h3 style="font-size:13px;margin-bottom:8px;color:#991b1b;">Institutos Frequentemente Confundidos (da Ficha de Reconstrução)</h3>
+            <div id="legal-confused-institutes" class="bar-list"></div>
+          </div>
+        </div>
+
+        <div class="dashboard-grid">
+          <div class="panel"><h2>Evolução das Revisões (Últimas 4 semanas)</h2><div id="weekly-evolution" class="bar-list"></div></div>
+          <div class="panel"><h2>Incidência de Erros por Banca</h2><div id="stats-by-board" class="bar-list"></div></div>
+        </div>
+      </section>
+
+      <!-- VIEW 6: RELATÓRIOS & BACKUP (FASE 6) -->
+      <section id="view-reports" class="view">
+        <header class="page-header">
+          <div>
+            <h1>Exportação de Relatórios &amp; Backup</h1>
+            <p class="muted">Exporte seu caderno filtrado para impressão ou planilhas e mantenha cópias de segurança em JSON.</p>
+          </div>
+        </header>
+
+        <div class="panel" style="margin-bottom: 18px;">
+          <h2>1. Exportação de Relatórios (com filtros)</h2>
+          <div class="filters-grid" style="margin-bottom: 12px;">
+            <select id="exp-discipline"><option value="">Todas as disciplinas</option></select>
+            <select id="exp-board"><option value="">Todas as bancas</option></select>
+            <select id="exp-error-type">
+              <option value="">Todos os diagnósticos (cognitivos e jurídicos)</option>
+              <option value="falta_conhecimento">Falta de conhecimento</option>
+              <option value="confusao_conceitual">Confusão conceitual</option>
+              <option value="erro_interpretacao">Erro de interpretação</option>
+              <option value="desatencao">Desatenção</option>
+              <option value="chute_inseguranca">Chute ou insegurança</option>
+              <option value="falta_conhecimento_legislativo">Falta de conhecimento legislativo</option>
+              <option value="erro_literalidade">Erro de literalidade</option>
+              <option value="desconhecimento_jurisprudencial">Desconhecimento jurisprudencial</option>
+              <option value="confusao_stf_stj">Confusão entre STF e STJ</option>
+              <option value="confusao_regra_excecao">Confusão entre regra e exceção</option>
+              <option value="erro_doutrinario">Erro doutrinário</option>
+              <option value="erro_aplicacao_caso_concreto">Erro de aplicação ao caso concreto</option>
+            </select>
+            <select id="exp-status">
+              <option value="">Todas as situações</option>
+              <option value="pendente">Pendente</option>
+              <option value="em_revisao">Em revisão</option>
+              <option value="revisada">Revisada</option>
+              <option value="reforco">Reforço necessário</option>
+              <option value="consolidada">Consolidada</option>
+            </select>
+          </div>
+
+          <label class="checkbox-inline" style="margin-bottom: 14px;">
+            <input type="checkbox" id="exp-include-history" checked />
+            <span>Incluir histórico de revisões no PDF, Word (.docx) e Excel (.xlsx)</span>
+          </label>
+
+          <p class="muted" id="exp-match-count" style="margin-bottom: 12px;">0 questão(ões) selecionada(s) para exportação.</p>
+
+          <div class="export-btns">
+            <button type="button" class="btn-primary" id="btn-export-pdf">Exportar PDF (A4)</button>
+            <button type="button" class="btn-secondary" id="btn-export-word">Exportar Word (.docx)</button>
+            <button type="button" class="btn-secondary" id="btn-export-excel">Exportar Excel (.xlsx)</button>
+            <button type="button" class="btn-secondary" id="btn-export-csv">Exportar CSV</button>
+            <button type="button" class="btn-secondary" id="btn-export-json-filtered">Exportar JSON (Filtrado)</button>
+          </div>
+        </div>
+
+        <div class="dashboard-grid">
+          <div class="panel">
+            <h2>2. Backup Completo do Banco (JSON)</h2>
+            <p class="muted" style="margin-bottom: 12px;">
+              Salva todas as questões, histórico de revisões e flashcards em um único arquivo seguro. Recomendado antes de trocar de computador ou reinstalar o Chrome.
+            </p>
+            <button type="button" class="btn-primary" id="btn-backup-full">Fazer Backup Completo Agora (.json)</button>
+            <div class="backup-meta" id="last-backup-info"></div>
+          </div>
+
+          <div class="panel">
+            <h2>3. Restaurar / Importar Backup JSON</h2>
+            <p class="muted" style="margin-bottom: 12px;">
+              Selecione um arquivo de backup gerado pelo Caderno Inteligente. O arquivo é validado antes de qualquer alteração.
+            </p>
+            <input type="file" id="backup-file-input" accept=".json,application/json" style="margin-bottom: 12px;" />
+            <div id="backup-preview" class="backup-preview" style="display:none;"></div>
+            <div id="backup-restore-actions" class="export-btns" style="display:none; margin-top: 10px;">
+              <button type="button" class="btn-primary" id="btn-restore-merge">Mesclar (Ignorar duplicadas)</button>
+              <button type="button" class="btn-danger" id="btn-restore-replace">Substituir tudo (Requer confirmação)</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <!-- VIEW 7: NUVEM & PWA (v2.1.0) -->
+      <section id="view-cloud" class="view">
+        <header class="page-header">
+          <div>
+            <h1>Sincronização em Nuvem &amp; Acesso Multi-Dispositivo (PC + Celular)</h1>
+            <p class="muted">Sincronize automaticamente seu Caderno Inteligente via Supabase (PostgreSQL gratuito) e acesse de qualquer navegador ou celular via PWA.</p>
+          </div>
+          <button type="button" class="btn-primary" id="btn-cloud-sync-now">Sincronizar Agora</button>
+        </header>
+
+        <div id="cloud-status-box" class="cloud-status-card">
+          <strong>Status da Nuvem:</strong> <span id="cloud-status-text">Não configurada (modo local ativo).</span>
+        </div>
+
+        <div class="dashboard-grid">
+          <div class="panel">
+            <h2>1. Conexão com Projeto Supabase (Gratuito)</h2>
+            <p class="muted" style="margin-bottom: 12px;">
+              Crie um projeto gratuito em <strong>supabase.com</strong>, execute o arquivo <code>supabase/schema.sql</code> no <em>SQL Editor</em> e cole abaixo a URL e a chave pública (<code>anon / publishable key</code>).
+            </p>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div class="field">
+                <label for="cloud-supabase-url">Project URL (HTTPS) *</label>
+                <input type="url" id="cloud-supabase-url" placeholder="https://seu-projeto.supabase.co" />
+              </div>
+              <div class="field">
+                <label for="cloud-supabase-key">Anon / Publishable Public Key *</label>
+                <input type="text" id="cloud-supabase-key" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." />
+              </div>
+              <div class="form-grid-2">
+                <div class="field">
+                  <label for="cloud-email">Seu e-mail de acesso *</label>
+                  <input type="text" id="cloud-email" placeholder="voce@email.com" />
+                </div>
+                <div class="field">
+                  <label for="cloud-password">Sua senha (mín. 6 caracteres) *</label>
+                  <input type="password" id="cloud-password" placeholder="••••••••" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;" />
+                </div>
+              </div>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="cloud-auto-sync" checked />
+                <span>Sincronizar automaticamente ao abrir o painel ou salvar/revisar questões</span>
+              </label>
+              <div class="export-btns" style="margin-top: 4px;">
+                <button type="button" class="btn-primary" id="btn-cloud-signin">Entrar e Conectar</button>
+                <button type="button" class="btn-secondary" id="btn-cloud-signup">Criar Conta no Projeto</button>
+                <button type="button" class="btn-danger" id="btn-cloud-disconnect" style="display:none;">Desconectar</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h2>2. Como usar no Celular e em Outros Computadores (Web / PWA)</h2>
+            <p class="muted" style="margin-bottom: 10px;">
+              Junto com esta extensão, você recebeu a pasta <strong><code>web-pwa/</code></strong> pronta para hospedagem gratuita (GitHub Pages, Vercel, Netlify ou Cloudflare Pages):
+            </p>
+            <ol style="padding-left: 18px; font-size: 13px; line-height: 1.65; color: #1e293b; display: flex; flex-direction: column; gap: 6px;">
+              <li><strong>No Supabase:</strong> abra <em>SQL Editor → New Query</em>, cole o conteúdo de <code>supabase/schema.sql</code> e clique em <strong>Run</strong>. Isso cria as 5 tabelas com proteção por usuário (RLS).</li>
+              <li><strong>Na Extensão (este PC):</strong> preencha os dados ao lado e clique em <strong>Criar Conta no Projeto</strong> (ou <strong>Entrar</strong>). Todas as suas questões, revisões e flashcards locais sobem imediatamente para a nuvem.</li>
+              <li><strong>No Celular / Outro PC:</strong> publique a pasta <code>web-pwa/</code> no GitHub Pages ou Vercel (arraste e solte). Abra o link no celular, faça login com o mesmo e-mail/senha e toque em <strong>"Adicionar à tela inicial"</strong> para instalar como app (PWA) com suporte offline.</li>
+            </ol>
+            <div class="sql-hint-box" style="margin-top: 12px;">
+              Tabelas sincronizadas: qci_questions • qci_reviews • qci_flashcards • qci_interleaving_groups • qci_study_sessions
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: CADASTRO / EDIÇÃO DE QUESTÃO -->
+  <div class="modal-overlay" id="question-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modal-title">Cadastrar Questão</h2>
+        <button type="button" class="icon-close" id="modal-close">&times;</button>
+      </div>
+      <form id="question-form" class="modal-body">
+        <input type="hidden" id="q-id" />
+        <div class="form-grid-3">
+          <div class="field"><label for="q-original-id">ID Original</label><input type="text" id="q-original-id" placeholder="Ex.: Q4247016" /></div>
+          <div class="field"><label for="q-platform">Plataforma</label><select id="q-platform"><option value="qconcursos">QConcursos</option><option value="manual">Cadastro Manual</option><option value="outra">Outra</option></select></div>
+          <div class="field"><label for="q-url">Link original (URL)</label><input type="url" id="q-url" placeholder="https://..." /></div>
+        </div>
+        <div class="form-grid-3">
+          <div class="field"><label for="q-discipline">Disciplina *</label><input type="text" id="q-discipline" required /></div>
+          <div class="field"><label for="q-subject">Assunto</label><input type="text" id="q-subject" /></div>
+          <div class="field"><label for="q-board">Banca</label><input type="text" id="q-board" /></div>
+        </div>
+        <div class="form-grid-3">
+          <div class="field"><label for="q-exam">Órgão / Concurso</label><input type="text" id="q-exam" /></div>
+          <div class="field"><label for="q-role">Cargo / Prova</label><input type="text" id="q-role" /></div>
+          <div class="field"><label for="q-year">Ano</label><input type="text" id="q-year" /></div>
+        </div>
+        <div class="field"><label for="q-enunciation">Enunciado integral *</label><textarea id="q-enunciation" rows="4" required></textarea></div>
+        <div class="form-grid-4">
+          <div class="field"><label for="q-user-answer">Resposta marcada</label><input type="text" id="q-user-answer" /></div>
+          <div class="field"><label for="q-official-answer">Gabarito oficial</label><input type="text" id="q-official-answer" /></div>
+          <div class="field"><label for="q-result">Resultado</label><select id="q-result"><option value="nao_confirmado">Não confirmado / Sem correção</option><option value="errou">Errou</option><option value="acertou_duvida">Acertou com dúvida</option><option value="acertou_seguranca">Acertou com segurança</option></select></div>
+          <div class="field"><label for="q-difficulty">Dificuldade</label><select id="q-difficulty"><option value="facil">Fácil</option><option value="media">Média</option><option value="dificil">Difícil</option></select></div>
+        </div>
+        <div class="form-grid-3">
+          <div class="field"><label for="q-confidence">Confiança inicial</label><select id="q-confidence"><option value="">Não informada</option><option value="baixa">Baixa</option><option value="media">Média</option><option value="alta">Alta</option></select></div>
+          <div class="field"><label for="q-status">Situação de aprendizagem</label><select id="q-status"><option value="pendente">Pendente</option><option value="em_revisao">Em revisão</option><option value="revisada">Revisada</option><option value="reforco">Reforço necessário</option><option value="consolidada">Consolidada</option></select></div>
+          <div class="field"><label for="q-error-type">Diagnóstico principal</label><select id="q-error-type"><option value="">Nenhum / Não classificado</option><option value="falta_conhecimento">Falta de conhecimento</option><option value="confusao_conceitual">Confusão conceitual</option><option value="erro_interpretacao">Erro de interpretação</option><option value="desatencao">Desatenção</option><option value="chute_inseguranca">Chute ou insegurança</option><option value="falta_conhecimento_legislativo">Falta de conhecimento legislativo</option><option value="erro_literalidade">Erro de literalidade</option><option value="desconhecimento_jurisprudencial">Desconhecimento jurisprudencial</option><option value="confusao_stf_stj">Confusão entre STF e STJ</option><option value="confusao_regra_excecao">Confusão entre regra e exceção</option><option value="erro_doutrinario">Erro doutrinário</option><option value="erro_aplicacao_caso_concreto">Erro de aplicação ao caso concreto</option></select></div>
+        </div>
+
+        <div class="section-divider">Diagnóstico Cognitivo e Jurídico (múltiplas classificações)</div>
+        <div id="q-error-tags-grid" class="tags-grid"></div>
+
+        <div class="section-divider">Reconstrução do Conhecimento (preenchimento progressivo / opcional)</div>
+        <div class="form-grid-2">
+          <div class="field"><label for="rec-thought">O que pensei ao responder?</label><textarea id="rec-thought" rows="2"></textarea></div>
+          <div class="field"><label for="q-justification">Por que errei?</label><textarea id="q-justification" rows="2"></textarea></div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field"><label for="rec-rule">Qual é a regra correta?</label><textarea id="rec-rule" rows="2"></textarea></div>
+          <div class="field"><label for="rec-legal">Qual é o fundamento legal?</label><input type="text" id="rec-legal" placeholder="Ex.: Art. 155, § 4º, CP" /></div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field"><label for="rec-juris">Qual jurisprudência é pertinente?</label><input type="text" id="rec-juris" placeholder="Ex.: Súmula 511 STJ / Info STF..." /></div>
+          <div class="field"><label for="rec-confused">Qual instituto confundi?</label><input type="text" id="rec-confused" placeholder="Ex.: Erro de tipo x Erro de proibição" /></div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field"><label for="rec-distinction">Como distinguir os institutos?</label><textarea id="rec-distinction" rows="2"></textarea></div>
+          <div class="field"><label for="rec-thumb">Regra de bolso para memorizar</label><textarea id="rec-thumb" rows="2"></textarea></div>
+        </div>
+        <div class="field"><label for="q-notes">Anotações complementares</label><textarea id="q-notes" rows="2"></textarea></div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="modal-cancel">Cancelar</button>
+          <button type="submit" class="btn-primary">Salvar alterações</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: EXECUTAR REVISÃO COM ACTIVE RECALL OBRIGATÓRIO (FASE 3) -->
+  <div class="modal-overlay" id="review-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="rev-modal-title">Revisão Ativa (Active Recall)</h2>
+          <span class="muted" id="rev-modal-meta"></span>
+        </div>
+        <button type="button" class="icon-close" id="rev-modal-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="rev-session-banner" class="session-banner" style="display:none;">
+          <span id="rev-session-progress">Sessão: Questão 1 de 5</span>
+          <button type="button" class="btn-secondary" id="btn-finish-session-early" style="padding:4px 10px;font-size:11px;">Encerrar sessão e ver resumo</button>
+        </div>
+        <div class="q-enunciation" id="rev-enunciation"></div>
+        <div id="rev-images"></div>
+
+        <!-- ETAPA 1: TENTATIVA DE RECUPERAÇÃO -->
+        <div class="ar-step-box" id="ar-step-attempt">
+          <span class="ar-step-title">1. Tentativa de Recuperação Ativa (obrigatória antes do gabarito)</span>
+          <div id="rev-alternatives" class="rev-alternatives"></div>
+          <div id="rev-free-answer-box" class="field" style="display:none;">
+            <label for="rev-free-answer">Sua resposta livre (escreva sua resposta ou regra antes de ver o gabarito)</label>
+            <textarea id="rev-free-answer" rows="3" placeholder="Digite a alternativa, Certo/Errado ou explique a regra aplicável..."></textarea>
+          </div>
+        </div>
+
+        <!-- ETAPA 2: AVALIAÇÃO DA CONFIANÇA (ANTES DO GABARITO) -->
+        <div class="ar-step-box" id="ar-step-confidence">
+          <span class="ar-step-title">2. Qual é o seu nível de confiança nesta resposta? (obrigatório)</span>
+          <div class="conf-btn-group" id="rev-confidence-group">
+            <button type="button" class="conf-btn" data-conf="baixa">Baixa</button>
+            <button type="button" class="conf-btn" data-conf="media">Média</button>
+            <button type="button" class="conf-btn" data-conf="alta">Alta</button>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+            <span class="ar-warning" id="rev-validation-msg"></span>
+            <button type="button" class="btn-primary" id="btn-reveal-answer">Registrar Tentativa &amp; Revelar Gabarito</button>
+          </div>
+        </div>
+
+        <!-- ETAPA 3: COMPARAÇÃO, FEEDBACK E AVALIAÇÃO (OCULTA ATÉ REVELAR) -->
+        <div id="rev-answer-panel" class="rev-answer-panel" style="display:none;">
+          <div id="rev-comparison-box" class="ar-compare-box neutral"></div>
+          <div><strong>Gabarito oficial:</strong> <span id="rev-official-answer"></span></div>
+          <div id="rev-justification-box" style="margin-top:8px;"></div>
+        </div>
+
+        <div id="rev-post-reveal-block" style="display:none; flex-direction:column; gap:12px;">
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="rev-perceived-diff">Dificuldade percebida nesta tentativa</label>
+              <select id="rev-perceived-diff">
+                <option value="facil">Fácil</option>
+                <option value="media" selected>Média</option>
+                <option value="dificil">Difícil</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="rev-notes">Observações desta revisão (opcional)</label>
+              <input type="text" id="rev-notes" placeholder="O que lembrou ou confundiu?" />
+            </div>
+          </div>
+          <div class="rev-outcome-bar">
+            <span>3. Avalie sua aprendizagem (Algoritmo Adaptativo):</span>
+            <div class="srs-4-grid">
+              <button type="button" class="btn-srs-again" data-rating="novamente">
+                <span>Novamente</span>
+                <span class="srs-btn-sub" id="srs-preview-novamente">Errei • D+1</span>
+              </button>
+              <button type="button" class="btn-srs-hard" data-rating="dificil">
+                <span>Difícil</span>
+                <span class="srs-btn-sub" id="srs-preview-dificil">Dúvida / Esforço</span>
+              </button>
+              <button type="button" class="btn-srs-good" data-rating="bom">
+                <span>Bom</span>
+                <span class="srs-btn-sub" id="srs-preview-bom">Acerto seguro</span>
+              </button>
+              <button type="button" class="btn-srs-easy" data-rating="facil">
+                <span>Fácil</span>
+                <span class="srs-btn-sub" id="srs-preview-facil">Domínio rápido</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CRIAR / EDITAR FLASHCARD INTELIGENTE (FASE 5) -->
+  <div class="modal-overlay" id="flashcard-modal">
+    <div class="modal-card" style="max-width: 640px;">
+      <div class="modal-header">
+        <h2 id="fc-modal-title">Novo Flashcard Inteligente</h2>
+        <button type="button" class="icon-close" id="fc-modal-close">&times;</button>
+      </div>
+      <form id="flashcard-form" class="modal-body">
+        <input type="hidden" id="fc-id" />
+        <input type="hidden" id="fc-question-id" />
+        <input type="hidden" id="fc-source-result" />
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="fc-card-type">Tipo de Flashcard</label>
+            <select id="fc-card-type">
+              <option value="frente_verso">Frente e Verso (Conceito / Definição)</option>
+              <option value="pergunta_aberta">Pergunta Aberta (Evocação Ativa)</option>
+              <option value="contraste">Pergunta de Contraste (Distinção)</option>
+              <option value="fundamento_legal">Fundamento Legal (Dispositivo / Súmula)</option>
+              <option value="regra_bolso">Regra de Bolso (Síntese)</option>
+            </select>
+          </div>
+          <div class="field" style="justify-content:flex-end;">
+            <button type="button" class="btn-secondary" id="btn-fc-regenerate-draft" style="display:none;">Regerar sugestão objetiva da questão</button>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field"><label for="fc-discipline">Disciplina *</label><input type="text" id="fc-discipline" required /></div>
+          <div class="field"><label for="fc-subject">Assunto</label><input type="text" id="fc-subject" /></div>
+        </div>
+        <div class="field">
+          <label for="fc-front">Frente (Pergunta curta e objetiva) *</label>
+          <textarea id="fc-front" rows="3" required placeholder="Evite copiar enunciados longos. Formule uma pergunta direta que exija evocação ativa."></textarea>
+          <span class="char-hint" id="fc-front-char-hint">0/220 caracteres recomendados</span>
+        </div>
+        <div class="field">
+          <label for="fc-back">Verso (Resposta, fundamento legal ou distinção) *</label>
+          <textarea id="fc-back" rows="4" required></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="fc-modal-cancel">Cancelar</button>
+          <button type="submit" class="btn-primary">Salvar Flashcard</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CRIAR / EDITAR GRUPO DE PRÁTICA INTERCALADA (FASE 5) -->
+  <div class="modal-overlay" id="interleaving-modal">
+    <div class="modal-card" style="max-width: 600px;">
+      <div class="modal-header">
+        <h2 id="ig-modal-title">Grupo de Prática Intercalada</h2>
+        <button type="button" class="icon-close" id="ig-modal-close">&times;</button>
+      </div>
+      <form id="interleaving-form" class="modal-body">
+        <input type="hidden" id="ig-id" />
+        <div class="form-grid-2">
+          <div class="field"><label for="ig-name">Nome do grupo *</label><input type="text" id="ig-name" required placeholder="Ex.: Erro de tipo vs. Erro de proibição" /></div>
+          <div class="field"><label for="ig-discipline">Disciplina (opcional)</label><input type="text" id="ig-discipline" placeholder="Ex.: Direito Penal" /></div>
+        </div>
+        <div class="field">
+          <label for="ig-concepts">Conceitos ou assuntos semelhantes para alternar (separados por vírgula, mín. 2) *</label>
+          <input type="text" id="ig-concepts" required placeholder="Ex.: Erro de tipo, Erro de proibição" />
+        </div>
+        <div class="field">
+          <label for="ig-goal">Finalidade pedagógica / Critério de distinção (opcional)</label>
+          <textarea id="ig-goal" rows="2" placeholder="Ex.: Treinar a distinção entre ausência de dolo e exclusão/atenuação da culpabilidade."></textarea>
+        </div>
+        <label class="checkbox-inline">
+          <input type="checkbox" id="ig-enabled" checked />
+          <span>Grupo ativo para sessões de prática intercalada</span>
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="ig-modal-cancel">Cancelar</button>
+          <button type="submit" class="btn-primary">Salvar Grupo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+    <!-- MODAL: RESUMO DA SESSÃO DE ESTUDO (FASE 4) -->
+  <div class="modal-overlay" id="session-summary-modal">
+    <div class="modal-card" style="max-width: 720px;">
+      <div class="modal-header">
+        <div>
+          <h2>Resumo da Sessão de Estudo</h2>
+          <span class="muted" id="sum-mode-label"></span>
+        </div>
+        <button type="button" class="icon-close" id="sum-modal-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="summary-kpis">
+          <div class="summary-kpi"><strong id="sum-answered">0</strong><span>Respondidas</span></div>
+          <div class="summary-kpi"><strong id="sum-hits" style="color:#16a34a;">0</strong><span>Acertos</span></div>
+          <div class="summary-kpi"><strong id="sum-misses" style="color:#dc2626;">0</strong><span>Erros</span></div>
+          <div class="summary-kpi"><strong id="sum-doubts" style="color:#d97706;">0</strong><span>Com dúvida</span></div>
+          <div class="summary-kpi"><strong id="sum-confidence">—</strong><span>Confiança média</span></div>
+        </div>
+
+        <div>
+          <h3 style="font-size:13px;margin-bottom:6px;color:#991b1b;">Assuntos que precisam de reforço</h3>
+          <div id="sum-weak-subjects" class="bar-list"></div>
+        </div>
+
+        <div>
+          <h3 style="font-size:13px;margin-bottom:6px;color:#1e293b;">Próximas revisões agendadas</h3>
+          <div id="sum-next-reviews" class="log-list" style="max-height:200px;"></div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-primary" id="sum-modal-ok">Concluir</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script type="module" src="./src/dashboard/dashboard.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>

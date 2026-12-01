@@ -1,0 +1,26 @@
+{
+  "name": "QConcursos Caderno Inteligente de Erros",
+  "short_name": "Caderno Erros",
+  "description": "Caderno Inteligente de Erros, Active Recall, Flashcards e Revisão Espaçada sincronizados em nuvem.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "./assets/icons/icon128.png",
+      "sizes": "128x128",
+      "type": "image/png"
+    },
+    {
+      "src": "./assets/icons/icon192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./assets/icons/icon512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
